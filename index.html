@@ -39,6 +39,7 @@ svg{display:block}
 #stage{flex:1;min-height:0;position:relative;touch-action:none;margin:6px 0}
 #pitch{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #low{flex:none}
+#pitch *{pointer-events:none}
 #toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s;width:max-content;max-width:88%;text-align:center}
 #toast.on{opacity:1}
 #steps button.st{min-width:36px;height:36px;border-radius:8px;border:1px solid var(--line);font-weight:600}
@@ -85,6 +86,7 @@ input::placeholder{color:var(--dim)}
 .card[aria-pressed=true]{border-color:var(--key);box-shadow:inset 0 0 0 1px var(--key)}
 .item{display:flex;align-items:center;width:100%;min-height:52px;text-align:left;border-bottom:1px solid var(--line);gap:8px}
 .item>button:first-child{flex:1;text-align:left;min-height:52px}
+.txt{margin:0;padding-left:22px}.txt li{margin-bottom:8px}
 .item small{display:block;color:var(--dim)}
 @media (orientation:landscape) and (max-height:500px){
  #pages{position:absolute;left:50%;transform:translateX(-50%);width:260px;top:calc(env(safe-area-inset-top) + 1px);margin:0}
@@ -340,6 +342,7 @@ function up(e){
  else if(d.h&&d.h.k==='pos'&&inside(e,'#bench')){S.board=JSON.parse(past[past.length-1]);toBench(d.h.i)}
  commit();
 }
+st.addEventListener('touchend',e=>e.cancelable&&e.preventDefault(),{passive:false}); // sonst trifft der Tipp einen Knopf im neuen Dialog
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 
 /* ---------- Bank ---------- */
@@ -400,6 +403,8 @@ function editPlayer(id){
  sheet(p.name,el('div',{class:'pl'},num,name),
   free.length?el('h3',{},'Auswechseln für'):null,
   ...free.map(q=>el('div',{class:'item'},el('button',{on:{onclick(){snap();B().slots[B().slots.indexOf(id)]=q.id;dlg.close()}}},(q.num?q.num+' ':'')+q.name))),
+  el('h3',{},'Position tauschen mit'),
+  ...B().slots.filter(o=>o&&o!==id).map(o=>el('div',{class:'item'},el('button',{on:{onclick(){snap();const a=B().slots,i=a.indexOf(id),j=a.indexOf(o);a[i]=o;a[j]=id;dlg.close()}}},(pl(o).num?pl(o).num+' ':'')+pl(o).name))),
   btn('Auf die Bank',()=>{snap();toBench(B().slots.indexOf(id));dlg.close()},'wide'));
 }
 function mini(f,c){return`<svg viewBox="0 0 26 36"><rect x=".5" y=".5" width="25" height="35" rx="1" fill="#2a7580" stroke="#fff" stroke-opacity=".6"/><path d="M0 18h26" stroke="#fff" stroke-opacity=".5"/>${f.map(([x,y])=>`<circle cx="${x*26}" cy="${y*36}" r="2.3" fill="${c}"/>`).join('')}</svg>`}
@@ -412,6 +417,52 @@ function forms(){
   el('h3',{},'Mein Team'),cards('form','#ffd23f',formation),
   b.page===1?el('h3',{},'Gegner'):null,b.page===1?cards('opp','#f0563f',n=>mirror(formation(n))):null);
 }
+/* Vorschläge: Positionen je Schritt [Team, Gegner, Ball, Linien]. Linie: [Typ, Punkte..., 'g' = Gegner] */
+const IDEAS=[
+{name:'3-2 Doppelpass außen',form:'3-2',opp:'2-2-1',idea:'Mit drei Mann hinten habt ihr im Aufbau Überzahl. Ein Außenspieler zieht einen Gegner heraus und geht nach dem Doppelpass durch.',
+ steps:['Der mittlere Verteidiger spielt nach rechts außen.','Rechts außen wartet, bis der Gegner kommt, spielt den rechten Stürmer an und sprintet die Linie entlang.','Der Stürmer legt sofort in den Lauf. Der linke Stürmer startet zum langen Pfosten.','Flach quer vor das Tor, Abschluss am langen Pfosten.'],
+ tips:['Die beiden anderen Verteidiger bleiben hinten und sichern ab.','Der Doppelpass braucht nur einen Kontakt.','Geht genauso über links.'],
+ f:[[[[.5,.945],[.15,.72],[.5,.8],[.85,.72],[.3,.36],[.7,.36]],[[.5,.055],[.68,.2],[.32,.2],[.7,.5],[.3,.5],[.5,.62]],[.5,.73],[['pass',[.5,.8],[.85,.72]],['run',[.7,.36],[.55,.43]]]],
+  [[[.5,.945],[.15,.7],[.5,.8],[.85,.72],[.32,.34],[.6,.42]],[[.5,.055],[.68,.24],[.34,.2],[.82,.59],[.34,.5],[.52,.62]],[.76,.7],[['pass',[.85,.72],[.6,.42]],['run',[.85,.72],[.97,.58],[.92,.36]]]],
+  [[[.5,.945],[.2,.68],[.5,.76],[.92,.38],[.32,.32],[.6,.42]],[[.5,.055],[.7,.24],[.38,.2],[.82,.54],[.38,.48],[.52,.6]],[.67,.38],[['pass',[.6,.42],[.92,.38]],['run',[.32,.32],[.18,.22],[.26,.13]]]],
+  [[[.5,.945],[.26,.64],[.5,.72],[.9,.25],[.27,.13],[.58,.36]],[[.6,.05],[.74,.32],[.44,.25],[.8,.46],[.4,.44],[.54,.56]],[.83,.21],[['pass',[.9,.25],[.27,.13]],['shot',[.27,.13],[.44,.005]]]],
+  [[[.5,.945],[.26,.64],[.5,.72],[.88,.25],[.3,.12],[.58,.32]],[[.56,.05],[.72,.3],[.44,.23],[.8,.44],[.4,.42],[.54,.54]],[.45,-.02],[]]]},
+{name:'3-2 Konter nach Ballgewinn',form:'3-2',opp:'2-1-2',idea:'Ihr steht tief und eng. Die beiden Stürmer lauern in den Passwegen und kontern nach dem Ballgewinn zu dritt.',
+ steps:['Beide Stürmer stellen das Zentrum zu. Der rechte fängt den Pass ab.','Er dribbelt sofort ins Zentrum. Links geht der andere Stürmer, rechts der Außenspieler mit.','Drei gegen zwei: Den Verteidiger binden, dann auf den freien Mann nach rechts spielen.','Direkt quer auf den langen Pfosten, Abschluss.'],
+ tips:['Nach Ballgewinn geht der erste Blick nach vorne.','Immer nur ein Verteidiger geht mit, zwei bleiben hinten.','Gut gegen Gegner, die viel Ballbesitz haben.'],
+ f:[[[[.5,.945],[.2,.75],[.5,.78],[.8,.75],[.35,.56],[.66,.54]],[[.5,.055],[.68,.32],[.32,.32],[.5,.42],[.16,.62],[.86,.62]],[.5,.49],[['pass',[.5,.42],[.66,.54],'g'],['run',[.35,.56],[.12,.4]]]],
+  [[[.5,.945],[.2,.72],[.5,.76],[.8,.72],[.12,.4],[.66,.52]],[[.5,.055],[.66,.26],[.32,.28],[.48,.44],[.16,.6],[.88,.6]],[.65,.45],[['drib',[.66,.52],[.58,.34]],['run',[.12,.4],[.12,.25]],['run',[.8,.72],[.72,.55],[.88,.34]]]],
+  [[[.5,.945],[.24,.7],[.5,.72],[.88,.32],[.12,.25],[.56,.37]],[[.5,.055],[.6,.2],[.33,.22],[.42,.47],[.2,.58],[.84,.52]],[.58,.3],[['pass',[.56,.37],[.88,.32]],['run',[.12,.25],[.14,.15],[.28,.12]]]],
+  [[[.5,.945],[.26,.68],[.5,.7],[.89,.24],[.28,.12],[.56,.36]],[[.62,.05],[.74,.31],[.42,.24],[.42,.44],[.24,.55],[.84,.46]],[.82,.2],[['pass',[.89,.24],[.28,.12]],['shot',[.28,.12],[.44,.005]]]],
+  [[[.5,.945],[.26,.68],[.5,.7],[.88,.24],[.3,.12],[.58,.34]],[[.57,.05],[.72,.3],[.43,.23],[.42,.42],[.24,.53],[.84,.44]],[.45,-.02],[]]]},
+{name:'2-2-1 Wandspieler',form:'2-2-1',opp:'2-2-1',idea:'Der Stürmer kommt kurz entgegen, hält den Ball und legt ab. Er zieht dabei einen Verteidiger heraus, und dahinter wird Platz frei.',
+ steps:['Der linke Verteidiger spielt flach in den Fuß des Stürmers, der entgegenkommt.','Ablage nach rechts ins Mittelfeld. Links startet der andere Mittelfeldspieler in die Tiefe.','Diagonalball auf links. Der Stürmer dreht sich und geht zum langen Pfosten.','Flach vor das Tor, der Stürmer schließt ab.'],
+ tips:['Der Stürmer sollte den Ball mit Gegner im Rücken halten können.','Die Ablage kommt mit einem Kontakt.','Der rechte Mittelfeldspieler bleibt für den Rückraum und als Absicherung.'],
+ f:[[[[.5,.945],[.24,.79],[.76,.79],[.12,.55],[.84,.55],[.5,.27]],[[.5,.055],[.68,.2],[.32,.2],[.74,.42],[.26,.42],[.54,.66]],[.27,.72],[['pass',[.24,.79],[.48,.43]],['run',[.5,.27],[.5,.38]]]],
+  [[[.5,.945],[.24,.77],[.76,.78],[.12,.52],[.82,.55],[.5,.4]],[[.5,.055],[.66,.21],[.42,.28],[.74,.43],[.27,.42],[.52,.62]],[.58,.44],[['pass',[.5,.4],[.82,.55]],['run',[.12,.52],[.08,.32]]]],
+  [[[.5,.945],[.26,.74],[.74,.76],[.09,.33],[.8,.55],[.58,.32]],[[.5,.055],[.68,.21],[.4,.27],[.78,.43],[.27,.47],[.52,.6]],[.72,.52],[['pass',[.8,.55],[.09,.33]],['run',[.58,.32],[.82,.24],[.74,.12]]]],
+  [[[.5,.945],[.3,.7],[.72,.72],[.14,.23],[.76,.48],[.73,.12]],[[.38,.05],[.62,.24],[.3,.29],[.74,.37],[.32,.44],[.52,.56]],[.21,.2],[['pass',[.14,.23],[.73,.12]],['shot',[.73,.12],[.56,.005]]]],
+  [[[.5,.945],[.3,.7],[.72,.72],[.16,.23],[.74,.48],[.7,.12]],[[.44,.05],[.6,.23],[.3,.28],[.74,.36],[.32,.42],[.52,.54]],[.55,-.02],[]]]},
+{name:'2-2-1 Pressingfalle außen',form:'2-2-1',opp:'2-2-1',idea:'Ihr lenkt den Aufbau des Gegners nach außen, stellt dort zu und gewinnt den Ball nah am Tor.',
+ steps:['Der Torwart spielt auf einen Verteidiger. Der Stürmer läuft im Bogen an und sperrt den Weg in die Mitte.','Der Mittelfeldspieler macht Druck. Es bleibt nur der Pass die Linie entlang. Darauf startet euer Verteidiger.','Ball gewonnen: sofort flach in die Mitte zum Stürmer.','Schneller Abschluss, bevor der Gegner sortiert ist.'],
+ tips:['Der Stürmer gibt das Signal, dann laufen alle gleichzeitig los.','Der ballferne Mittelfeldspieler rückt in die Mitte ein.','Kostet viel Kraft: in Wellen pressen und oft wechseln.'],
+ f:[[[[.5,.945],[.3,.76],[.7,.76],[.36,.53],[.64,.53],[.54,.33]],[[.5,.055],[.72,.2],[.28,.2],[.8,.42],[.16,.42],[.5,.65]],[.5,.13],[['pass',[.5,.055],[.28,.2],'g'],['run',[.54,.33],[.53,.22],[.44,.2]],['run',[.36,.53],[.3,.33]]]],
+  [[[.5,.945],[.22,.66],[.6,.74],[.32,.33],[.5,.47],[.47,.21]],[[.5,.055],[.72,.2],[.26,.2],[.78,.42],[.1,.42],[.48,.6]],[.19,.21],[['pass',[.26,.2],[.1,.42],'g'],['run',[.22,.66],[.22,.5]],['run',[.5,.47],[.5,.38]]]],
+  [[[.5,.945],[.25,.47],[.54,.7],[.14,.3],[.52,.42],[.5,.25]],[[.5,.055],[.68,.2],[.3,.21],[.76,.4],[.08,.46],[.42,.58]],[.31,.42],[['pass',[.25,.47],[.5,.25]],['run',[.52,.42],[.68,.32]]]],
+  [[[.5,.945],[.26,.48],[.54,.68],[.16,.3],[.66,.32],[.5,.23]],[[.6,.05],[.67,.19],[.33,.22],[.76,.42],[.1,.46],[.42,.56]],[.49,.16],[['shot',[.5,.23],[.45,.005]]]],
+  [[[.5,.945],[.26,.48],[.54,.68],[.16,.3],[.66,.31],[.5,.21]],[[.58,.05],[.67,.18],[.33,.21],[.76,.4],[.1,.44],[.42,.54]],[.45,-.02],[]]]}];
+function loadIdea(t){
+ snap();const b=B();setFormat(5);fillEmpty();b.page=1;const p=pg();p.form=t.form;p.opp=t.opp;
+ p.frames=t.f.map(([pos,opp,ball])=>clone({pos,opp,ball,lines:[]}));
+ t.f.forEach((f,i)=>{p.cur=i;fr().lines=f[3].map(l=>{const g=l[l.length-1]==='g',pts=clone(l.slice(1).filter(Array.isArray));
+  return finish({type:l[0],color:g?COLORS[3]:l[0]==='run'?COLORS[1]:l[0]==='shot'?COLORS[2]:COLORS[0],pts})}).filter(Boolean)});
+ p.cur=0;tool='move';picked=null;commit();dlg.close();toast('Tippe unten links auf Play');
+}
+function idea(t){
+ const ol=el('ol',{class:'txt'},...t.steps.map(x=>el('li',{},x))),ul=el('ul',{class:'txt'},...t.tips.map(x=>el('li',{},x)));
+ sheet(t.name,el('p',{},t.idea),btn('Aufs Brett laden',()=>loadIdea(t),'key wide'),el('h3',{},'Ablauf'),ol,el('h3',{},'Darauf achten'),ul,
+  el('p',{},'Weiß: Pass. Gelb: Laufweg. Rot: Schuss. Blau: Pass des Gegners. Ersetzt die Seite "Mit Gegner", mit Rückgängig kommt sie zurück.'));
+}
 function loadTactic(t){
  snap();const b=clone(t.board);S.board=b;b.slots=b.slots.map(id=>pl(id)?id:null);fillEmpty();b.pages.forEach(p=>p.cur=0);picked=null;commit();dlg.close();toast(t.name+' geladen');
 }
@@ -423,7 +474,8 @@ function tactics(){
  sheet('Taktiken',el('p',{},'Speichert beide Seiten mit allen Schritten und Zeichnungen.'),el('div',{class:'add'},inp,btn('Speichern',add,'key')),
   ...S.tactics.map(t=>el('div',{class:'item'},el('button',{on:{onclick(){loadTactic(t)}}},t.name,el('small',{},t.board.n+'+1')),
    el('button',{class:'icon','aria-label':t.name+' löschen',on:{innerHTML:'<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',onclick(){if(confirm(t.name+' löschen?')){S.tactics=S.tactics.filter(x=>x!==t);save();tactics()}}}}))),
-  S.tactics.length?null:el('p',{},'Noch nichts gespeichert.'));
+  S.tactics.length?null:el('p',{},'Noch nichts gespeichert.'),
+  el('h3',{},'Vorschläge für 5+1'),...IDEAS.map(t=>el('div',{class:'item'},el('button',{on:{onclick(){idea(t)}}},t.name))));
 }
 let shot=null;
 function shareSheet(){ // Bild zuerst fertig machen: iOS erlaubt Teilen nur direkt nach einem Tipp
@@ -442,7 +494,7 @@ function shareSheet(){ // Bild zuerst fertig machen: iOS erlaubt Teilen nur dire
 $('#formBtn').onclick=forms;
 $('#menu').onclick=()=>{
  const it=(t,sub,fn)=>el('div',{class:'item'},el('button',{on:{onclick:fn}},t,el('small',{},sub)));
- sheet('Menü',it('Kader','Spieler hinzufügen, ändern, löschen',squad),it('Taktiken','Speichern und laden',tactics),it('Als Bild teilen','Zum Beispiel per WhatsApp an das Team',shareSheet),
+ sheet('Menü',it('Kader','Spieler hinzufügen, ändern, löschen',squad),it('Taktiken','Speichern, laden und Vorschläge für 3-2 und 2-2-1',tactics),it('Als Bild teilen','Zum Beispiel per WhatsApp an das Team',shareSheet),
   it('Zeichnungen löschen','Nur in diesem Schritt',()=>{if(fr().lines.length){snap();fr().lines=[];commit()}dlg.close()}),
   it('Seite zurücksetzen','Grundformation, ein Schritt, keine Zeichnungen',()=>{snap();const p=pg(),f=mkFrame(p.form,p.opp);while(f.pos.length<B().slots.length)f.pos.push([.08,.5]);p.frames=[f];p.cur=0;commit();dlg.close()}));
 };
