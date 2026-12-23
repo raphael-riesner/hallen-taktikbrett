@@ -79,9 +79,9 @@ input::placeholder{color:var(--dim)}
 .pl .n{width:58px;flex:none;text-align:center;padding:0 4px}
 .tw{width:44px;height:46px;border-radius:10px;border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--dim);flex:none}
 .tw[aria-pressed=true]{background:#7ee08a;border-color:#7ee08a;color:#0c2a10}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .card{border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center;font-weight:600;font-size:14px}
-.card svg{width:52px;height:72px;margin:0 auto 6px}
+.card svg{width:46px;height:64px;margin:0 auto 6px}
 .card[aria-pressed=true]{border-color:var(--key);box-shadow:inset 0 0 0 1px var(--key)}
 .item{display:flex;align-items:center;width:100%;min-height:52px;text-align:left;border-bottom:1px solid var(--line);gap:8px}
 .item>button:first-child{flex:1;text-align:left;min-height:52px}
@@ -132,17 +132,22 @@ const TOOLS=[
 
 function formation(name){ // Positionen 0..1, eigenes Tor bei y=1, Platz 0 ist der Torwart
  const rows=name.split('-').map(Number), out=[[.5,.945]], X={1:[.5],2:[.24,.76],3:[.15,.5,.85]};
- rows.forEach((n,i)=>{const y=.78-.45*i/(rows.length-1);X[n].forEach(x=>out.push([x,n===3&&x===.5?y+.03:y]))});
+ const Y=rows.length===2?[.79,.31]:[.79,.55,.31]; // gespiegelt liegen die Gegnerreihen genau dazwischen
+ rows.forEach((n,i)=>X[n].forEach(x=>out.push([x,Y[i]])));
  return out;
 }
-// Gegner gespiegelt, Mittelspieler seitlich versetzt, damit sie eigene Spieler nicht verdecken
-const mirror=a=>{let k=0;return a.map(([x,y],i)=>[i&&x===.5?(k++%2?.67:.33):1-x,1-y])};
+const mirror=a=>a.map(([x,y])=>[1-x,1-y]);
 const mkFrame=(f,o)=>({pos:formation(f),opp:mirror(formation(o)),ball:[.5,.5],lines:[]});
 function newBoard(n=4){const f=FORMS[n][0];
  return{n,slots:Array(n+1).fill(null),page:0,pages:[0,1].map(()=>({form:f,opp:f,cur:0,frames:[mkFrame(f,f)]}))}}
 
 let S={players:[],board:newBoard(),tactics:[],seen:false};
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.board&&r.players&&r.tactics)S=r}catch(e){}
+// Gegner aus der ersten Version waren schief versetzt: unveränderte Aufstellungen geradeziehen
+[S.board,...S.tactics.map(t=>t.board)].forEach(b=>b.pages.forEach(p=>p.frames.forEach(f=>{
+ const now=mirror(formation(p.opp)),rows=p.opp.split('-').map(Number);let k=0;
+ const old=[[.5,.055],...rows.flatMap((c,i)=>({1:[.5],2:[.24,.76],3:[.15,.5,.85]})[c].map(x=>[x===.5?(k++%2?.67:.33):1-x,.22+.45*i/(rows.length-1)-(c===3&&x===.5?.03:0)]))];
+ if(f.opp.length===old.length&&f.opp.every((q,i)=>Math.hypot(q[0]-old[i][0],q[1]-old[i][1])<.002))f.opp=now})));
 let past=[],future=[],tool='move',color=COLORS[0],picked=null,drag=null,anim=null,H=34,land=false,R=1.15,view=null,warned=false;
 const B=()=>S.board, pg=()=>B().pages[B().page], fr=()=>pg().frames[pg().cur], pl=id=>S.players.find(p=>p.id===id);
 const bench=()=>S.players.filter(p=>!B().slots.includes(p.id));
